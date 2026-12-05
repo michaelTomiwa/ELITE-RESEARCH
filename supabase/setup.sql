@@ -7,13 +7,13 @@ do $$
 declare t text;
 begin
   foreach t in array array['users','otp_codes','experts','requests','request_events','milestones',
-    'messages','files','payments','reviews','notifications','vault_items','vault_access','referral_earnings']
+    'messages','files','payments','payment_items','reviews','notifications','documents','document_access','referral_earnings']
   loop
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
 
--- 2) Private bucket for uploads, deliveries and Vault PDFs (25 MB cap, documents only).
+-- 2) Private bucket for workspace files, store documents, previews and buyer-stamped copies (50 MB cap).
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('elite-files', 'elite-files', false, 26214400)
+values ('elite-files', 'elite-files', false, 52428800)
 on conflict (id) do nothing;

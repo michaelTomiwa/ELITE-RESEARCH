@@ -2,6 +2,7 @@
 import {
   pgTable, varchar, text, integer, boolean, timestamp, doublePrecision, index, uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { DOC_CATEGORIES } from "../lib/storeLabels";
 
 const int = (name: string) => integer(name);
 const double = (name: string) => doublePrecision(name);
@@ -58,20 +59,22 @@ export const otpCodes = pgTable("otp_codes", {
   createdAt: createdAt(),
 }, (t) => ({ targetIdx: index("otp_target_idx").on(t.target) }));
 
-// ---------- Experts (vetted & regulated by Elite) ----------
+// ---------- The Elite Research Team ----------
+// Every job is done by Elite's own team. Clients only ever see a codename ("Prof. A", "Dr. B");
+// the member's real identity lives on their private `users` row and is visible to Elite admins only.
 export const experts = pgTable("experts", {
   id: id(),
   userId: varchar("user_id", { length: 32 }).notNull().unique(),
   slug: varchar("slug", { length: 80 }).notNull().unique(),
-  title: varchar("title", { length: 20 }).notNull(),          // Prof. / Dr. / M.Sc.
-  displayName: varchar("display_name", { length: 120 }).notNull(),
+  title: varchar("title", { length: 20 }).notNull(),          // Prof. / Dr. / M.Sc. / Analyst
+  displayName: varchar("display_name", { length: 120 }).notNull(), // public codename letter, e.g. "A"
   tier: pgText("tier", TIERS).notNull(),
   headline: varchar("headline", { length: 200 }).notNull(),
   bio: text("bio").notNull(),
   fields: text("fields").notNull(),       // JSON string[]
   services: text("services").notNull(),   // JSON Service[]
   baseRateNgn: int("base_rate_ngn").notNull(),
-  yearsExp: int("years_exp").notNull(),
+  yearsExp: int("years_exp").notNull().default(0),
   publications: int("publications").notNull().default(0),
   rating: double("rating").notNull().default(5),
   reviewsCount: int("reviews_count").notNull().default(0),
@@ -154,7 +157,7 @@ export const payments = pgTable("payments", {
   userId: varchar("user_id", { length: 32 }).notNull(),
   requestId: varchar("request_id", { length: 32 }),
   milestoneId: varchar("milestone_id", { length: 32 }),
-  vaultItemId: varchar("vault_item_id", { length: 32 }),
+  kind: pgText("kind", ["milestone", "store"] as const).notNull().default("milestone"),
   reference: varchar("reference", { length: 64 }).notNull().unique(),
   amountNgn: int("amount_ngn").notNull(),
   status: pgText("status", ["pending", "success", "failed"] as const).notNull().default("pending"),
@@ -181,28 +184,50 @@ export const notifications = pgTable("notifications", {
   createdAt: createdAt(),
 });
 
-// ---------- Research Vault (licensed reference library) ----------
-export const vaultItems = pgTable("vault_items", {
+// ---------- Elite Document Store ----------
+export { DOC_CATEGORIES };
+export type { DocCategory } from "../lib/storeLabels";
+
+export const documents = pgTable("documents", {
   id: id(),
-  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  slug: varchar("slug", { length: 140 }).notNull().unique(),
   title: varchar("title", { length: 250 }).notNull(),
+  category: pgText("category", DOC_CATEGORIES).notNull(),
   field: varchar("field", { length: 120 }).notNull(),
   level: varchar("level", { length: 40 }).notNull(),
   year: int("year").notNull(),
-  abstract: text("abstract").notNull(),
-  pages: int("pages").notNull(),
+  pages: int("pages").notNull().default(0),
   priceNgn: int("price_ngn").notNull(),
+  abstract: text("abstract").notNull(),
+  contents: text("contents").notNull().default(""),   // one table-of-contents line per row
+  format: varchar("format", { length: 12 }).notNull().default("PDF"),
   filePath: varchar("file_path", { length: 500 }).notNull(),
+  fileName: varchar("file_name", { length: 250 }).notNull(),
+  fileSize: int("file_size").notNull().default(0),
+  previewPath: varchar("preview_path", { length: 500 }),
+  published: boolean("published").notNull().default(true),
+  featured: boolean("featured").notNull().default(false),
+  sales: int("sales").notNull().default(0),
   downloads: int("downloads").notNull().default(0),
   createdAt: createdAt(),
-});
+}, (t) => ({ catIdx: index("doc_category_idx").on(t.category, t.published) }));
 
-export const vaultAccess = pgTable("vault_access", {
+export const documentAccess = pgTable("document_access", {
   id: id(),
   userId: varchar("user_id", { length: 32 }).notNull(),
-  vaultItemId: varchar("vault_item_id", { length: 32 }).notNull(),
+  documentId: varchar("document_id", { length: 32 }).notNull(),
+  paymentId: varchar("payment_id", { length: 32 }),
+  licensedPath: varchar("licensed_path", { length: 500 }),   // buyer-stamped PDF, made on first download
   createdAt: createdAt(),
-}, (t) => ({ uniq: uniqueIndex("vault_access_uniq").on(t.userId, t.vaultItemId) }));
+}, (t) => ({ uniq: uniqueIndex("document_access_uniq").on(t.userId, t.documentId) }));
+
+// One store checkout can hold several documents.
+export const paymentItems = pgTable("payment_items", {
+  id: id(),
+  paymentId: varchar("payment_id", { length: 32 }).notNull(),
+  documentId: varchar("document_id", { length: 32 }).notNull(),
+  priceNgn: int("price_ngn").notNull(),
+}, (t) => ({ payIdx: index("payment_items_payment_idx").on(t.paymentId) }));
 
 // ---------- Referral programme ----------
 export const referralEarnings = pgTable("referral_earnings", {

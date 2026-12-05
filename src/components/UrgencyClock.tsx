@@ -9,7 +9,7 @@ import type { Service, Tier } from "@/db/schema";
 const STOPS = [6, 12, 24, 48, 72, 120, 168, 336]; // hours
 const label = (h: number) => (h < 24 ? `${h} hours` : h < 168 ? `${h / 24} days` : `${h / 168} week${h > 168 ? "s" : ""}`);
 const TIERS: { t: Tier; name: string }[] = [
-  { t: "PROFESSOR", name: "Professor" }, { t: "DOCTOR", name: "PhD" }, { t: "MASTERS", name: "Masters" }, { t: "ANALYST", name: "Analyst" },
+  { t: "PROFESSOR", name: "Professor" }, { t: "DOCTOR", name: "Doctorate" }, { t: "MASTERS", name: "Masters" }, { t: "ANALYST", name: "Analyst" },
 ];
 const URG_COLOR: Record<string, string> = { EMERGENCY: "#C2410C", EXPRESS: "#C9A227", PRIORITY: "#3D5A86", STANDARD: "#1F7A5C" };
 

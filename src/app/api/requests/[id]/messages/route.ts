@@ -18,9 +18,17 @@ export const GET = route<{ id: string }>(async ({ user, req, params }) => {
   const where = after ? and(eq(schema.messages.requestId, a.r.id), gt(schema.messages.createdAt, new Date(after))) : eq(schema.messages.requestId, a.r.id);
   const rows = await db().select({
     id: schema.messages.id, body: schema.messages.body, isBot: schema.messages.isBot, senderId: schema.messages.senderId,
-    fileId: schema.messages.fileId, createdAt: schema.messages.createdAt, senderName: schema.users.name, senderRole: schema.users.role,
-  }).from(schema.messages).leftJoin(schema.users, eq(schema.users.id, schema.messages.senderId)).where(where).orderBy(asc(schema.messages.createdAt)).limit(200);
-  return json(rows);
+    fileId: schema.messages.fileId, createdAt: schema.messages.createdAt, clientName: schema.users.name, senderRole: schema.users.role,
+    teamTitle: schema.experts.title, teamCode: schema.experts.displayName,
+  }).from(schema.messages)
+    .leftJoin(schema.users, eq(schema.users.id, schema.messages.senderId))
+    .leftJoin(schema.experts, eq(schema.experts.userId, schema.messages.senderId))
+    .where(where).orderBy(asc(schema.messages.createdAt)).limit(200);
+  // Team members appear ONLY by codename; staff identities never reach the client.
+  return json(rows.map(({ clientName, teamTitle, teamCode, ...m }) => ({
+    ...m,
+    senderName: m.senderRole === "ADMIN" ? "Elite Support" : teamTitle ? `${teamTitle} ${teamCode} · Elite Team` : (a.as === "client" ? null : clientName ?? "Client"),
+  })));
 });
 
 // POST /api/requests/:id/messages { body, fileId? }

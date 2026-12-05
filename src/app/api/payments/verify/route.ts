@@ -9,5 +9,5 @@ export const GET = route(async ({ req }) => {
   const v = await verifyPayment(reference);
   if (!v.ok) return json({ ok: false });
   const p = await fulfilPayment(reference, v.amountNgn);
-  return json({ ok: true, requestId: p?.requestId ?? null, vaultItemId: p?.vaultItemId ?? null });
+  return json({ ok: true, requestId: p?.requestId ?? null, store: p?.kind === "store" });
 });

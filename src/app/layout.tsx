@@ -8,8 +8,8 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Elite Research Institute — Verified research experts, matched in minutes",
-  description: "Get matched with vetted professors, PhDs and masters-level research experts. Escrow-protected milestones, urgent-deadline support and lost-work recovery.",
+  title: "Elite Research Institute · Research support, rescue & document store",
+  description: "Projects, data analysis, corrections and lost-work rescue by the Elite Research Team, plus ready-made research documents to download. Escrow-protected payments."
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

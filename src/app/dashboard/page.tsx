@@ -32,7 +32,7 @@ export default async function Dashboard() {
   return (
     <div className="container-x py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div><p className="eyebrow">{ex ? "Expert desk" : user.role === "ADMIN" ? "Admin" : "My research"}</p><h1 className="mt-2 text-4xl font-semibold">Welcome{me?.name ? `, ${me.name.split(" ")[0]}` : ""}.</h1></div>
+        <div><p className="eyebrow">{ex ? `Team desk · ${ex.title} ${ex.displayName}` : user.role === "ADMIN" ? "Admin" : "My research"}</p><h1 className="mt-2 text-4xl font-semibold">Welcome{me?.name ? `, ${me.name.split(" ")[0]}` : ""}.</h1></div>
         <div className="flex gap-2">{user.role === "ADMIN" && <Link href="/admin" className="btn-ink">Admin console</Link>}<Link href="/start" className="btn-gold">New request</Link></div>
       </div>
       <div className="mt-10 grid gap-6 lg:grid-cols-[1fr_320px]">

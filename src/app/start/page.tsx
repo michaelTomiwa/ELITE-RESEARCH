@@ -9,8 +9,8 @@ export default function Start() {
         <div className="card p-5">
           <p className="eyebrow">Your protection</p>
           <ul className="mt-3 space-y-3 text-sm text-ink-700">
-            <li>🔒 <b>Escrow:</b> experts are paid only for stages you approve.</li>
-            <li>🎓 <b>Verified:</b> every expert's credentials are checked by Elite.</li>
+            <li>🔒 <b>Escrow:</b> each stage is paid out only when you approve it.</li>
+            <li>🎓 <b>In-house:</b> your project is handled by the Elite Research Team, not strangers.</li>
             <li>📲 <b>Alerts:</b> SMS and email updates at every step.</li>
             <li>🤝 <b>Private:</b> contact details stay masked in chat.</li>
           </ul>

@@ -3,7 +3,7 @@ import Link from "next/link";
 const STEPS = [
   ["Tell us what's gone", "Which chapters, what the topic was, your department, your supervisor's last comments."],
   ["Send any fragments", "Old drafts, WhatsApp or email attachments, printouts (snap them), questionnaires, SPSS files, your reference list. Any of these helps."],
-  ["We rebuild from them", "A Rescue team led by a PhD or Professor rebuilds the work to match your approved topic and objectives."],
+  ["We rebuild from them", "An Elite Rescue desk led by a doctorate holder or professor rebuilds the work to match your approved topic and objectives."],
   ["Review stage by stage", "Chapters come back one at a time through escrow milestones, with SMS alerts at every step."],
 ];
 

@@ -1,27 +1,25 @@
+import { z } from "zod";
 import { db, schema } from "@/db";
 import { route, json, fail } from "@/lib/api";
 import { loadRequestFor } from "@/lib/access";
 import { newId } from "@/lib/ids";
-import { putObject } from "@/lib/storage";
+import { objectSize, safeName } from "@/lib/storage";
 
-// Vercel serverless functions accept request bodies up to 4.5 MB. Larger files need a
-// direct-to-Storage signed upload (see README roadmap).
-const MAX = 4 * 1024 * 1024;
-const OK = /\.(pdf|docx?|xlsx?|csv|pptx?|txt|sav|zip|png|jpe?g)$/i;
+const Body = z.object({
+  key: z.string().max(500), name: z.string().max(250), mime: z.string().max(120).default("application/octet-stream"),
+  requestId: z.string().max(32), kind: z.enum(["upload", "delivery", "fragment"]).default("upload"),
+});
 
-// POST /api/files (multipart: file, requestId, kind) — stored in a PRIVATE bucket; served only via the auth route
+// POST /api/files — record a file the browser already uploaded via /api/uploads/sign
 export const POST = route(async ({ user, req }) => {
-  const form = await req.formData();
-  const file = form.get("file") as File | null;
-  const requestId = String(form.get("requestId") ?? "");
-  const kind = (String(form.get("kind") ?? "upload") as "upload" | "delivery" | "fragment");
-  if (!file || file.size > MAX || !OK.test(file.name)) return fail("Upload a document under 4 MB.");
-  if (requestId && !(await loadRequestFor(user, requestId))) return fail("Not found", 404);
-  const id = newId();
-  const safe = file.name.replace(/[^\w.\- ]/g, "_");
-  const mime = file.type || "application/octet-stream";
-  const key = await putObject(`${requestId || "misc"}/${id}-${safe}`, await file.arrayBuffer(), mime);
-  const row = { id, requestId: requestId || null, ownerId: user.id, name: safe, path: key, sizeBytes: file.size, mime, kind };
-  await db().insert(schema.files).values(row);
-  return json({ id, name: safe }, 201);
+  const b = Body.parse(await req.json());
+  if (!b.key.startsWith(`requests/${b.requestId}/`)) return fail("Bad upload key");
+  const a = await loadRequestFor(user, b.requestId);
+  if (!a) return fail("Not found", 404);
+  const size = await objectSize(b.key);
+  if (size === null) return fail("Upload not found. Please try again.", 409);
+  const id = newId(), name = safeName(b.name);
+  const kind = a.as === "expert" && b.kind === "upload" ? "delivery" : b.kind;
+  await db().insert(schema.files).values({ id, requestId: b.requestId, ownerId: user.id, name, path: b.key, sizeBytes: size, mime: b.mime, kind });
+  return json({ id, name }, 201);
 });

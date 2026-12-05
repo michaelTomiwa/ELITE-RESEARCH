@@ -14,5 +14,5 @@ export const GET = route<{ id: string }>(async ({ user, params }) => {
     d.select().from(schema.files).where(eq(schema.files.requestId, a.r.id)),
   ]);
   const [expert] = a.r.expertId ? await d.select().from(schema.experts).where(eq(schema.experts.id, a.r.expertId)).limit(1) : [];
-  return json({ request: a.r, viewerRole: a.as, milestones: ms, events: ev, files: fl, expert: expert ?? null });
+  return json({ request: a.r, viewerRole: a.as, milestones: ms, events: ev, files: fl, expert: expert ? { title: expert.title, displayName: expert.displayName, tier: expert.tier } : null });
 });

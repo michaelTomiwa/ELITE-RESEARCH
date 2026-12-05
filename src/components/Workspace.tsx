@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { naira, SERVICE_LABEL, STATUS_LABEL } from "@/lib/format";
+import { directUpload } from "@/lib/upload";
 
 export interface WsData {
   request: { id: string; ref: string; title: string; brief: string; service: string; field: string; level: string; status: string; urgency: string; deadline: string; quoteNgn: number };
@@ -30,6 +31,7 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
   const [data, setData] = useState<WsData | null>(initial ?? null);
   const [msgs, setMsgs] = useState<Msg[]>(demoMessages ?? []);
   const [text, setText] = useState("");
+  const [uploading, setUploading] = useState("");
   const last = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -64,10 +66,15 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
   }
   async function upload(f: File) {
     if (demo) return;
-    const fd = new FormData(); fd.append("file", f); fd.append("requestId", id); fd.append("kind", data?.viewerRole === "expert" ? "delivery" : "upload");
-    const r = await fetch("/api/files", { method: "POST", body: fd }); const d = await r.json();
-    if (r.ok) { await fetch(`/api/requests/${id}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: `📎 Shared a file: ${d.name}`, fileId: d.id }) }); load(); poll(); }
-    else alert(d.error);
+    setUploading(f.name);
+    try {
+      const key = await directUpload(f, { purpose: "request", requestId: id });
+      const r = await fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, name: f.name, mime: f.type || "application/octet-stream", requestId: id, kind: data?.viewerRole === "expert" ? "delivery" : "upload" }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error ?? "Upload failed");
+      await fetch(`/api/requests/${id}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: `📎 Shared a file: ${d.name}`, fileId: d.id }) });
+      load(); poll();
+    } catch (e: any) { alert(e.message); } finally { setUploading(""); }
   }
 
   if (!data) return <p className="py-20 text-center text-ink-500">Loading workspace…</p>;
@@ -93,7 +100,7 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
             return (
               <div key={m.id} className={`flex ${mine ? "justify-end" : ""}`}>
                 <div className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm ${mine ? "rounded-tr-sm bg-ink-900 text-parchment-50" : "rounded-tl-sm bg-white shadow-card"}`}>
-                  {!mine && <p className="mb-0.5 text-[11px] font-semibold text-gold-600">{m.senderName ?? (m.senderRole === "EXPERT" ? "Your expert" : "Client")}</p>}
+                  {!mine && <p className="mb-0.5 text-[11px] font-semibold text-gold-600">{m.senderName ?? (m.senderRole === "EXPERT" ? "Elite Team" : "Client")}</p>}
                   <p className="whitespace-pre-wrap">{m.body}</p>
                   <p className={`mt-1 text-[10px] ${mine ? "text-ink-300" : "text-ink-500"}`}>{new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
                 </div>
@@ -103,8 +110,8 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
           <div ref={bottom} />
         </div>
         <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 border-t border-ink-900/[0.07] bg-white p-3">
-          <label className="btn-ghost !h-11 !w-11 !p-0 cursor-pointer" title="Attach file">📎<input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>
-          <input value={text} onChange={(e) => setText(e.target.value)} className="input !rounded-full" placeholder="Write a message… (phone numbers and emails are hidden automatically)" />
+          <label className="btn-ghost !h-11 !w-11 !p-0 cursor-pointer" title="Attach file">📎<input type="file" hidden disabled={!!uploading} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) upload(f); }} /></label>
+          <input value={text} onChange={(e) => setText(e.target.value)} className="input !rounded-full" placeholder={uploading ? `Uploading ${uploading}…` : "Write a message… (phone numbers and emails are hidden automatically)"} />
           <button className="btn-gold !rounded-full">Send</button>
         </form>
       </section>
@@ -117,7 +124,7 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
             <p className="serif mt-1 text-3xl"><Countdown to={r.deadline} /></p>
             <p className="mt-2 text-xs text-ink-300">{r.urgency.toLowerCase()} lane · {r.level} · {r.field}</p>
           </div>
-          {data.expert && <p className="px-5 py-3 text-sm">Expert: <b>{data.expert.title} {data.expert.displayName}</b></p>}
+          <p className="px-5 py-3 text-sm">{data.expert ? <>Elite Team: <b>{data.expert.title} {data.expert.displayName}</b></> : <span className="text-ink-500">Elite is assigning your team desk…</span>}</p>
         </div>
 
         <div className="card p-5">
@@ -147,7 +154,7 @@ export default function Workspace({ id, initial, demoMessages, meId }: { id: str
           <p className="eyebrow">Files</p>
           {data.files.length ? <ul className="mt-3 space-y-2 text-sm">{data.files.map((f) => (
             <li key={f.id}><a href={`/api/files/${f.id}`} className="flex justify-between hover:text-gold-600"><span className="truncate">{f.kind === "delivery" ? "📘" : "📄"} {f.name}</span><span className="text-ink-500">{Math.ceil(f.sizeBytes / 1024)} KB</span></a></li>
-          ))}</ul> : <p className="mt-2 text-sm text-ink-500">No files yet. Use 📎 in the chat to share one.</p>}
+          ))}</ul> : <p className="mt-2 text-sm text-ink-500">No files yet. Use 📎 in the chat to share one (up to 50 MB).</p>}
         </div>
 
         <div className="card p-5">

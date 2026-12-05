@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Avatar } from "./ExpertCard";
+import { Avatar } from "./TeamCard";
 import { naira, SERVICE_LABEL, TIER_LABEL } from "@/lib/format";
 
 type Msg = { from: "bot" | "me"; text: string };
@@ -14,7 +14,7 @@ interface Match {
 }
 
 const DEADLINES: [string, number][] = [["Within 12 hours", 12], ["Tomorrow", 30], ["In 3 days", 72], ["In a week", 168], ["2 weeks+", 336]];
-const TIER_PICK: [string, string | null][] = [["Best match for me", null], ["A Professor", "PROFESSOR"], ["A PhD holder", "DOCTOR"], ["Masters level", "MASTERS"]];
+const TIER_PICK: [string, string | null][] = [["Whoever fits best", null], ["A Professor", "PROFESSOR"], ["A Doctorate holder", "DOCTOR"], ["Masters level", "MASTERS"]];
 
 export default function ConciergeChat() {
   const sp = useSearchParams();
@@ -45,20 +45,20 @@ export default function ConciergeChat() {
   async function pickLevel(l: string) { say("me", l); setJob((j) => ({ ...j, level: l })); await bot("When is it due?"); setStep("deadline"); }
   async function pickDeadline(label: string, h: number) {
     say("me", label); setJob((j) => ({ ...j, hours: h }));
-    await bot(h <= 24 ? "Understood. That's our emergency lane, so I'll only show experts who can reply within 20 minutes. Do you want a particular kind of expert?" : "Do you want a particular kind of expert?");
+    await bot(h <= 24 ? "Understood. That's our emergency lane, so I'll prioritise team desks that reply within 20 minutes. What level of the Elite team would you like on it?" : "What level of the Elite team would you like on it?");
     setStep("tier");
   }
   async function pickTier(label: string, t: string | null) {
     say("me", label); const j = { ...job, tierWanted: t }; setJob(j); setStep("matching");
-    await bot("Checking every verified expert for fit, seniority, capacity and speed…", 250);
+    await bot("Checking every Elite team desk for field, seniority, capacity and speed…", 250);
     const res = await fetch("/api/concierge", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ text: j.text, level: j.level, tierWanted: t, deadline: new Date(Date.now() + j.hours * 36e5) }) });
     const data = await res.json();
     if (!res.ok) { await bot(data.error ?? "Something went wrong. Please try again."); setStep("brief"); return; }
     setResult(data);
     await bot(data.shortlist.length
-      ? `This looks like ${SERVICE_LABEL[data.triage.service]?.toLowerCase()} in ${data.triage.field}. Here are your best ${data.shortlist.length} matches, each with a fixed price:`
-      : "Everyone suitable is fully booked right now. Continue anyway and an Elite admin will assign someone by hand within the hour.", 500);
+      ? `This looks like ${SERVICE_LABEL[data.triage.service]?.toLowerCase()} in ${data.triage.field}. Here are the Elite team desks best placed to handle it, each with a fixed price:`
+      : "Every suitable desk is fully booked right now. Continue anyway and Elite will assign your project by hand within the hour.", 500);
     setStep("results");
   }
 
@@ -95,7 +95,7 @@ export default function ConciergeChat() {
     <div className="card flex h-[calc(100vh-11rem)] min-h-[560px] flex-col overflow-hidden">
       <div className="ink-grain flex items-center gap-3 px-5 py-4 text-parchment-50">
         <span className="serif flex h-9 w-9 items-center justify-center rounded-full bg-gold-500 font-bold text-ink-950">E</span>
-        <div><p className="font-semibold leading-tight">Elite Concierge</p><p className="text-xs text-ink-300"><span className="live-dot mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-600 align-middle" />usually matches in under 2 minutes</p></div>
+        <div><p className="font-semibold leading-tight">Elite Concierge</p><p className="text-xs text-ink-300"><span className="live-dot mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-600 align-middle" />routes your project in under 2 minutes</p></div>
       </div>
       <div ref={box} className="flex-1 space-y-4 overflow-y-auto bg-parchment-50 p-5">
         {msgs.map((m, i) => m.from === "bot" ? (
@@ -113,18 +113,18 @@ export default function ConciergeChat() {
             {result.shortlist.map((m, i) => (
               <div key={m.expert.id} className={`rise card p-4 ${i === 0 ? "border-gold-500/60 ring-4 ring-gold-100" : ""}`} style={{ animationDelay: `${i * 0.08}s` }}>
                 <div className="flex items-center gap-3">
-                  <Avatar initials={m.expert.initials} tier={m.expert.tier} size={44} />
+                  <Avatar initials={m.expert.initials} tier={m.expert.tier} title={m.expert.title} size={44} />
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{m.expert.title} {m.expert.displayName} {i === 0 && <span className="chip ml-1 bg-gold-500 text-ink-950">Best match</span>}</p>
-                    <p className="text-xs text-ink-500">{TIER_LABEL[m.expert.tier]} · ★ {m.expert.rating} · replies ~{m.expert.responseMins}m</p>
+                    <p className="text-xs text-ink-500">{TIER_LABEL[m.expert.tier]} · Elite Research Team · replies ~{m.expert.responseMins < 60 ? `${m.expert.responseMins}m` : `${Math.round(m.expert.responseMins / 60)}h`}</p>
                   </div>
                   <div className="text-right"><p className="font-mono text-lg font-semibold">{naira(m.quote.total)}</p><p className="text-[11px] text-ink-500">Match {m.score}/100</p></div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1.5">{m.reasons.map((r) => <span key={r} className="chip bg-emerald-100 text-emerald-600">✓ {r}</span>)}</div>
-                <button disabled={busy} onClick={() => choose(m.expert.id)} className={`${i === 0 ? "btn-gold" : "btn-ghost"} mt-3 w-full`}>Continue with {m.expert.title} {m.expert.displayName.split(" ")[0]}</button>
+                <button disabled={busy} onClick={() => choose(m.expert.id)} className={`${i === 0 ? "btn-gold" : "btn-ghost"} mt-3 w-full`}>Continue with {m.expert.title} {m.expert.displayName}</button>
               </div>
             ))}
-            {!result.shortlist.length && <button onClick={() => choose()} className="btn-gold w-full">Continue, and Elite will assign someone</button>}
+            {!result.shortlist.length && <button onClick={() => choose()} className="btn-gold w-full">Continue, and Elite will assign the right desk</button>}
           </div>
         )}
         <div ref={end} />

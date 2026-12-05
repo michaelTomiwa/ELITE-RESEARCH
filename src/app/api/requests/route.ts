@@ -54,8 +54,8 @@ export const POST = route(async ({ user, req }) => {
   );
 
   const hello = chosen
-    ? `Welcome to your Elite workspace. I've matched you with ${chosen.title} ${chosen.displayName} (${chosen.tier.toLowerCase()}). Fund the first milestone to start; your money stays in Elite escrow until you approve each stage.`
-    : "Welcome! Our team is hand-picking the right expert for you. You'll get an SMS/email within the hour.";
+    ? `Welcome to your Elite workspace. ${chosen.title} ${chosen.displayName} from the Elite Research Team is assigned to your project. Fund the first milestone to start; your money stays in Elite escrow until you approve each stage.`
+    : "Welcome! Elite is assigning the right member of our team to your project. You'll get an SMS/email within the hour.";
   await db().insert(schema.messages).values({ id: newId(), requestId: id, isBot: true, body: hello });
 
   const notify = [user.id];

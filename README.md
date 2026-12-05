@@ -1,6 +1,10 @@
 # Elite Research Institute — Platform v1
 
-A marketplace for research support, run and regulated by Elite. Clients describe their work to the **Concierge bot**, get matched to verified experts (Professors, PhDs, Masters, Analysts), chat in a private workspace, and pay in **escrow milestones** through Paystack.
+Research support done **by Elite itself**, plus a **Document Store**.
+
+- **Services:** clients describe their work to the **Concierge bot**, which routes it to the right desk of the **Elite Research Team**. The team chats with the client in a private workspace, and the client pays in **escrow milestones** through Paystack.
+- **The team is in-house and anonymous to clients.** Members appear only as codenames (`Prof. A`, `Dr. A`, `M.Sc. B`, `Analyst A`). Real names and emails stay on the private `users` row, visible to admins only, and the API never sends them to clients. Ratings show only once real reviews exist.
+- **Document Store:** complete projects, chapters, templates, datasets, guides and past questions. Clients get a cart, a single Paystack checkout, a "My library" page and free preview pages, and every PDF is stamped with the buyer's name and order number when downloaded.
 
 **Stack:** Next.js 14 (App Router, TypeScript) · Tailwind · **Supabase** (Postgres + private Storage) via Drizzle ORM · NextAuth (Google + SMS/email OTP) · Paystack · Termii SMS · SMTP email. Hosted on **Vercel**; your Hostinger domain points at it.
 
@@ -14,13 +18,15 @@ cp .env.example .env      # fill in values; leave DATABASE_URL as-is to run in D
 npm run dev               # http://localhost:3000
 ```
 
-**Demo mode:** while `DATABASE_URL` still contains `PASSWORD`, the site serves sample experts, vault items and a sample workspace at `/dashboard/r/demo`. Designers can review the UI without a database.
+**Demo mode:** while `DATABASE_URL` still contains `PASSWORD`, the site serves the sample team, the store catalogue and a sample workspace at `/dashboard/r/demo`. Designers can review the UI without a database.
+
+**Local files without Supabase:** with no `SUPABASE_*` variables, `npm run dev` stores files in `./.storage`. To do the same under `npm start`, set `STORAGE_DRIVER=local`.
 
 With a database:
 
 ```bash
 npm run db:push           # creates all tables in Postgres (uses DIRECT_URL)
-npm run db:seed           # loads the 6 SAMPLE experts + 4 vault items (replace with real profiles)
+npm run db:seed           # loads 6 team desks (codenames) + 12 SAMPLE store documents with real PDFs and previews
 ```
 
 Put your own email in `ADMIN_EMAILS`. When you sign in with it, you become ADMIN automatically.
@@ -45,7 +51,8 @@ Put your own email in `ADMIN_EMAILS`. When you sign in with it, you become ADMIN
 - Google Cloud Console → OAuth client → Authorized redirect URI: `https://yourdomain/api/auth/callback/google`
 - Paystack Dashboard → Settings → Webhook URL: `https://yourdomain/api/payments/webhook`
 - Termii: register the sender ID `EliteRI` (approval takes 1–3 days). Until it's approved, OTPs print to the Vercel function log.
-- Uploads through the API are capped at 4 MB (Vercel's request-body limit). For bigger files (SPSS datasets, scans), the next step is direct-to-Supabase signed uploads.
+- Uploads go **straight from the browser to Supabase Storage** with one-time signed URLs (up to 50 MB), so Vercel's 4.5 MB function limit never applies. Downloads use 2-minute signed URLs.
+- **Seeded team desks** sign in with placeholder emails (`prof-a@team.eliteresearch.ng`…). In **Admin → Team**, add your real members (real name and email stay private) and pause or replace the placeholders.
 
 ## 3. Architecture
 
@@ -65,16 +72,20 @@ The API is plain JSON over HTTPS, so the **mobile app (phase 2, React Native/Exp
 ### Folder map
 ```
 src/
-  app/                pages: / · /start · /experts · /experts/[slug] · /experts/apply · /rescue · /vault
-                      /login · /dashboard · /dashboard/r/[id] · /admin · /pay/callback
+  app/                pages: / · /start · /team · /team/[slug] · /team/join · /rescue
+                      /store · /store/[slug] · /cart · /library
+                      /login · /dashboard · /dashboard/r/[id] · /pay/callback
+                      /admin · /admin/team · /admin/store
   app/api/            REST endpoints (table below)
-  components/         Navbar, Footer, ExpertCard, UrgencyClock, ConciergeChat, Workspace
+  components/         Navbar, Footer, TeamCard, DocCard, AddToCart, Cart, UrgencyClock, ConciergeChat, Workspace
   db/schema.ts        all tables     db/seed.ts   sample data
   lib/pricing.ts      price engine + milestone split       lib/matcher.ts   Elite Match Score
   lib/triage.ts       brief → field + service (rules, + Claude if a key is set)
   lib/otp.ts          OTP issue/verify (hashed, 10-min expiry, 5 attempts, 60s resend limit)
   lib/notify.ts       email + SMS      lib/events.ts   timeline + notifications
-  lib/paystack.ts     checkout, verify, webhook signature   lib/fulfil.ts   payment → escrow → referral
+  lib/paystack.ts     checkout, verify, webhook signature   lib/fulfil.ts   payment → escrow / store access → referral
+  lib/store.ts        catalogue queries                     lib/pdf.ts      buyer stamp, previews, sample PDFs
+  lib/storage.ts      Supabase Storage + signed URLs (local-disk driver for dev)
 ```
 
 ## 4. The pipeline (request lifecycle)
@@ -101,8 +112,8 @@ src/
 | * | `/api/auth/[...nextauth]` | public | Google + OTP sign-in, JWT session |
 | POST | `/api/quote` | public | Live price (Urgency Clock) |
 | POST | `/api/concierge` | public | Triage + ranked shortlist with prices |
-| GET | `/api/experts` | public | Verified expert directory |
-| POST | `/api/experts/apply` | user | Apply to join (enters the vetting queue) |
+| GET | `/api/experts` | public | Team desks (codenames only) |
+| POST | `/api/experts/apply` | user | Apply to join the team (admin approves and assigns a codename) |
 | GET/POST | `/api/requests` | user | List my jobs / create a job (runs matcher, creates milestones) |
 | GET | `/api/requests/:id` | party | Workspace payload (request, milestones, files, timeline, expert) |
 | POST | `/api/requests/:id/assign` | client/admin | Choose or reassign the expert (re-prices) |
@@ -110,10 +121,15 @@ src/
 | PATCH | `/api/milestones/:id` | party | `pay` · `submit` · `release` · `revise` |
 | POST | `/api/payments/webhook` | Paystack | HMAC-verified `charge.success` → escrow |
 | GET | `/api/payments/verify` | user | Browser callback after checkout |
-| POST | `/api/files` · GET `/api/files/:id` | party | Private upload/download (4 MB, document types only) |
-| POST | `/api/vault/:id` | user | Buy access to a Vault item |
+| POST | `/api/uploads/sign` | party/admin | One-time URL to upload a file straight to storage (50 MB) |
+| POST | `/api/files` · GET `/api/files/:id` | party | Record an uploaded workspace file / download it by signed URL |
+| POST | `/api/store/checkout` | user | One Paystack checkout for the whole cart |
+| GET | `/api/store/download/:id` | buyer | Buyer-stamped PDF (cached) by signed URL |
+| GET | `/api/store/preview/:id` | public | Free preview pages |
+| POST · PATCH | `/api/admin/documents[/:id]` | admin | Add a store document (auto preview + page count), price, publish, feature |
+| POST | `/api/admin/team` | admin | Add a team member: private identity, public codename |
 | POST | `/api/reviews` | client | Rate a completed job |
-| PATCH | `/api/admin/experts/:id` | admin | Verify, set tier, rate, capacity |
+| PATCH | `/api/admin/experts/:id` | admin | Approve, codename, tier, rate, capacity, pause |
 | PATCH | `/api/admin/users/:id` | admin | Change role (CLIENT / EXPERT / ADMIN / AUTHOR) |
 
 ## 6. Brand system
@@ -132,6 +148,6 @@ Fonts: **Fraunces** (headings, academic serif), **Inter** (UI), **JetBrains Mono
 - Real-time chat over Supabase Realtime to replace 3-second polling
 - Expert payouts through Paystack Transfers, plus an admin payout queue
 - Blog with AUTHOR role (the role already exists in the schema)
-- Watermarked PDF delivery for Vault items
+- Store bundles and discount codes; reviews on store documents
 - React Native (Expo) mobile app on the same API, with push notifications
 - WhatsApp Business API alerts alongside SMS
